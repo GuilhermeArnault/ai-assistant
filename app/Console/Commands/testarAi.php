@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Console\Commands;
+
+use Illuminate\Console\Command;
+use App\Services\OllamaService;
+
+class testarAi extends Command
+{
+    /**
+     * The name and signature of the console command.
+     *
+     * @var string
+     */
+    protected $signature = 'ai:testar {ask} {--model=llama3.1} {--net}';
+
+    /**
+     * The console command description.
+     *
+     * @var string
+     */
+    protected $description = 'Testar a ligacao ao modelo local';
+
+     /**
+     * Create a new command instance.
+     */
+
+
+    /**
+     * Execute the console command.
+     */
+    public function handle(OllamaService $ollamaService)
+    {
+        $ask = $this->argument('ask');
+        $model = $this->option('model');
+        $useNet = $this->option('net');
+
+        $this->info("A usar o modelo: " . $model);
+
+        if($useNet){
+            $this->info("Acesso à internet ativado");
+        }
+
+        $timeBegin = microtime(true);
+
+        try{
+            $response = $ollamaService->generateResponse($ask);
+            $timeEnd = microtime(true) - $timeBegin;
+
+            $this->newLine();
+            $this->info("Resposta em :" . round($timeEnd, 2) . "segundos");
+            $this->line($response);
+
+        }
+        catch(\Exception $e){
+            $this->error("Erro: " . $e->getMessage());
+        }
+    }
+}
