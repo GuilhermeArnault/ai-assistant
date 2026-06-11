@@ -14,13 +14,14 @@ class ChatController extends Controller
     public function sendMessage(Request $request, OllamaService $ollama)
     {
         $request->validate([ 
-            'chat_id' => 'required| exists:chat,id',
+            'chat_id' => 'required|exists:chat,id',
             'ask' => 'required|string|max:2000', 
             'modo' => 'required|in:documento,internet,normal',
         ]);
 
         $ask = $request->input('ask');
         $modo = $request->input('modo');
+
         $chat = Chat::findOrFail($request->input('chat_id'));
         $user = auth()->user();
 
@@ -73,5 +74,4 @@ class ChatController extends Controller
 
        
     }
-    
 }

@@ -33,14 +33,23 @@ class testarAi extends Command
     {
         $ask = $this->argument('ask');
         $model = $this->option('model');
+        $useWeb = $this->option('net');
 
         $this->info("A usar o modelo: " . $model);
+
+        if($useWeb){
+            $this->info("A usar pesquisa na internet");
+        }
 
 
         $timeBegin = microtime(true);
 
         try{
-            $response = $ollamaService->generateResponse($ask);
+            if($useWeb){
+                $response = $ollamaService->generateResponseWeb($ask);
+            } else {
+                $response = $ollamaService->generateResponse($ask);
+            }
             $timeEnd = microtime(true) - $timeBegin;
 
             $this->newLine();
