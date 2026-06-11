@@ -33,13 +33,9 @@ class testarAi extends Command
     {
         $ask = $this->argument('ask');
         $model = $this->option('model');
-        $useNet = $this->option('net');
 
         $this->info("A usar o modelo: " . $model);
 
-        if($useNet){
-            $this->info("Acesso à internet ativado");
-        }
 
         $timeBegin = microtime(true);
 

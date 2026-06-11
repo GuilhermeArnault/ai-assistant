@@ -30,23 +30,18 @@
 
             throw new \Exception("Ollama API error: " . $response->body());
         }
-        public function generateResponseComInternet(string $prompt, string $model = 'llama3.1'): string
+
+        public function generateVector(string $text)
         {
-            $config = new OllamaConfig();
-            $config->model = $model;
+            $response = Http::timeout(120)->post("{this->baseUrl}/embeddings", [
+                'model' => 'nomic-embed-text',
+                'prompt' => $text,
+            ]);
 
-            $chat = new OllamaChat($config);
 
-            $ferramentaPesquisa = new FunctionInfo(
-                'pesquisarNaNet',
-                 $this,
-                'pesquisarNaNet',
-                'Pesquisa na internet por factos atuais ou notícias. Usa isto sempre que te perguntarem algo recente que não saibas.'
-            );
-
-            $chat->addTool($ferramentaPesquisa);
-
-            return $chat->generateText($prompt);
+            if($response->successful()){
+                return $response->json('embeddings');
+            }
+            throw new \Exception("Failed to generate vector: " . $response->body());
         }
-
     }
