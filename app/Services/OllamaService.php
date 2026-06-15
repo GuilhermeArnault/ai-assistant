@@ -54,12 +54,14 @@
             $messages = [
             [
                 'role' => 'system',
-                'content' => "You are a helpful assistant. You have access to a tool that allows you to search the web in real time for up-to-date information, news, or facts. ALWAYS use this tool when the user asks about recent events, data you're unsure about, or asks you to look something up on the web."
+                'content' => "You are a helpful and intelligent assistant. You have access to real-time web search. When asked about recent events, facts, or specific companies, formulate your search query directly."
             ],
             [
                 'role' => 'user',
                 'content' => $prompt
-            ]];
+            ]
+        ];
+
 
             $response = Http::timeout(120)->post("{$this->baseUrl}/chat", [
                 'model' => $model,
@@ -91,16 +93,43 @@
             }
 
             $aiMessage = $response->json('message');
+            $aiText = $aiMessage['content'] ?? '';
+
+            if(str_contains($aiText, '"name": "searchWeb"')){
+                preg_match('/\{.*"name":\s*"searchWeb".*\}/s', $textoDaIA, $matches);
+
+                if(!empty($matches)){
+                    $jsonLeak = json_decode($matches[0], true); 
+
+                    if(isset($jsonLeak['parameters']['query'])){
+                        $query = $jsonLeak['parameters']['query'];
+
+                        \Log::info("2. The model leaked the tool call in the response content. Extracted query: " . $query);
+                        $webResult = $this->searchWeb($query);
+                        
+                        \Log::info("3. Resultados da Web obtidos via Fallback. A injetar...");
+                        
+                        $messages = $aiMessage;
+                        $messages[] = [
+                            'role' => 'tool',
+                            'content' => $webResult,
+                        ];
+                        
+                        return $this->finalCall($model, $messages, $onChunk);
+                    }
+                }
+
+            }
 
 
-            \Log::info('1. Resposta do modelo Ollama recebida.', ['ai_message' => $aiMessage]);
-            if(isset($aiMessage['tools_calls']) && count($aiMessage['tools_calls']) >0){
-                $toolCall = $aiMessage['tools_calls'][0]['function'];
+
+            if(isset($aiMessage['tool_calls']) && count($aiMessage['tool_calls']) > 0){
+                $toolCall = $aiMessage['tool_calls'][0]['function'];
 
                 $query = $toolCall['arguments']['query'] ?? $prompt;
                     
-                \Log::info("2. A IA pediu para pesquisar na web por: " . $searchQuery);
-                $webResult = $this->searchWeb($searchQuery);
+                \Log::info("2. A IA pediu para pesquisar na web por: " . $query);
+                $webResult = $this->searchWeb($query);
                 \Log::info("3. Resultados da Web obtidos. A injetar e enviar de volta para a IA...");
                 $messages[] = $aiMessage;
                 $messages[] = [
@@ -112,9 +141,9 @@
 
             \Log::info("A IA ignorou a ferramenta e respondeu diretamente.");
         
-            $respostaDireta = $aiMessage['content'] ?? 'Erro: Nenhuma resposta gerada.';
+            $respostaDireta = $aiMessage['content'] ?? 'Error: None answer generated.';
 
-            // Se estivermos no modo Web/Streaming
+
             if (is_callable($onChunk)) {
                 $onChunk($respostaDireta);
                 return true;
@@ -125,7 +154,7 @@
         }
 
         public function finalCall($model, $messages, ?callable $onChunk){
-            if($onChunk !== null){
+            if($onChunk === null){
                 $finalResponse = Http::timeout(120)->post("{$this->baseUrl}/chat", [
                     'model' => $model,
                     'messages' => $messages,
@@ -133,6 +162,7 @@
                 ]);
                 return $finalResponse->json('message')['content'] ?? '';
             }
+
             $response = Http::withOptions(['stream' => true])->timeout(120)->post("{$this->baseUrl}/chat", [
                 'model' => $model,
                 'messages' => $messages,
@@ -140,6 +170,7 @@
             ]);
 
             $stream = $response->toPsrResponse()->getBody();
+            $textComplete = "";
 
             while(!$stream->eof()){
                 $chunck = $stream->read(1024);
@@ -150,13 +181,14 @@
 
                         if(isset($data['message']['content'])){
                             $content = $data['message']['content'];
+                            $textComplete .= $content;
                             if(is_callable($onChunk))
                                 $onChunk('content');
                         }
                     }
                 }
             }
-            return true;
+            return $textComplete;
         }
         
 
@@ -170,38 +202,40 @@
         {
             Log::info("A pesquisar na internet por: " . $query);
             try{ 
-                $apiKey = env('TAVILY_API_KEY');
-                if(!$apiKey){
-                    return ('ERROR: Doesn\'t have TAVILY_API_KEY set in .env');
+                $searxngURL = env('SEARXNG_URL', 'http://localhost:8080/search');
+                if(!$searxngURL){
+                    return ('ERROR: Doesn\'t have SEARXNG_URL set in .env');
                 }
-                $response = Http::get("https://api.tavily.com/search", [
-                    'api_key' => $apiKey,
-                    'query' => $query,
-                    'search_depth' => 'basic',
-                    'max_results' => 3,
+                $response = Http::timeout(120)->get($searxngURL, [
+                    'q' => $query,
+                    'format' => 'json',
+                    'language' => 'pt-PT',
                 ]);
                 if($response->failed()){
-                    return ('ERROR: Failed to search Tavily: ' . $response->body());
+                    return ('ERROR: Failed to search SEARXNG: ' . $response->body());
                 }
 
                 $data = $response->json();
-                $textResponse = "Search results for '{$query}':\n\n";
 
-                if(isset($data['results'])){
-                    foreach($data['results'] as $result){
-                        $textResponse .= "- Title: " . $result['title'] . "\n";
-                        $textResponse .= "Content: " . $result['content'] . "\n\n";
-                    }
-                }
-                else{
-                    $textResponse .= "No results found.";
+                if(!isset($data['results']) || count($data['results']) === 0){
+                    return "No results found for query: " . $query;
                 }
 
+                $textResponse = "Search results for query: " . $query . "\n\n";
+
+                $results=array_slice($data['results'], 0, 3);
+
+                foreach($results as $result){
+                    $textResponse .= "Title: " . ($result['title'] ?? 'No title') . "\n";
+                    $content = $result['content'] ?? $result['parsed_url'] ?? 'No content';
+                    $textResponse .= "Content: " . $content . "\n\n";
+                }
+                Log::info("Pesquisa SearXNG concluída com sucesso.");
                 return $textResponse;
 
 
             }catch(\Exception $e){
-                throw new \Exception("ERROR: Failed to search Tavily: " . $e->getMessage());
+                throw new \Exception("ERROR: Failed to search SEARXNG: " . $e->getMessage());
             }
 
         }
