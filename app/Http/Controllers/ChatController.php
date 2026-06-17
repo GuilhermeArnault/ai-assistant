@@ -11,16 +11,29 @@ use App\Models\DocumentChunk;
 
 class ChatController extends Controller
 {
+    public function listModels(OllamaService $ollama)
+    {
+        $models = $ollama->getModels();
+        $names = array_map(function($model) {
+            return $model['name'];
+        }, $models);
+        
+        return response()->json($names);
+    }
+
+
     public function sendMessage(Request $request, OllamaService $ollama)
     {
         $request->validate([ 
             'chat_id' => 'required|exists:chats,id',
             'ask' => 'required|string|max:2000', 
             'modo' => 'required|in:documento,internet,normal',
+            'model' => 'required|string',
         ]);
 
         $ask = $request->input('ask');
         $modo = $request->input('modo');
+        $model = $request->input('model');
 
         $chats = Chat::findOrFail($request->input('chat_id'));
         $user = auth()->user();
@@ -31,7 +44,7 @@ class ChatController extends Controller
 
         try{
             if($modo === 'documento'){
-                $vetorAsk = $ollama->generateVector($ask);
+                $vetorAsk = $ollama->generateVector($ask,$model);
                 $vetorPostgres = json_encode($vetorAsk);
         
                 $documentosRelevantes = DocumentChunk::where('company_id', $user->company_id)
@@ -45,13 +58,13 @@ class ChatController extends Controller
                 }
 
                 $promptFinal = "Contexto: {$context}\n\nPergunta: {$ask}";
-                $responseIA = $ollama->generateResponse($promptFinal);
+                $responseIA = $ollama->generateResponse($promptFinal, $model);
             }
             else if($modo === 'internet'){
-                $responseIA = $ollama->generateResponseWeb($ask);
+                $responseIA = $ollama->generateResponseWeb($ask, $model);
             }
             else{
-                $responseIA = $ollama->generateResponse($ask);
+                $responseIA = $ollama->generateResponse($ask, $model);
             }
 
              Message::create([
@@ -71,7 +84,7 @@ class ChatController extends Controller
         }catch(\Exception $e){
             return response()->json(['error' => 'Failed to get response: ' . $e->getMessage()], 500);
         }
-
-       
+      
     }
+
 }

@@ -5,6 +5,8 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use App\Http\Controllers\ChatController;
+use App\Services\OllamaService;
+use App\Models\DocumentChunk;
 
 Route::get('/', function () {
     return Inertia::render('Welcome', [
@@ -26,6 +28,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::post('/chat/send', [ChatController::class, 'sendMessage'])->name('chat.send');
+    Route::get('/chat/models', [ChatController::class, 'listModels'])->name('chat.models');
 });
+
 
 require __DIR__.'/auth.php';

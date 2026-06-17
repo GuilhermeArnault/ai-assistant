@@ -10,28 +10,46 @@ export default function Dashboard({ auth }) {
     const [modo, setModo] = useState('normal'); // normal, internet, documento
     const [isLoading, setIsLoading] = useState(false);
 
-    // ID de teste (depois ligamos isto à Sidebar de histórico)
+    // ID de teste
     const currentChatId = 1; 
+
+    const [modelsDownloaded, setModelsDownloaded] = useState([]);
+    const [modelsSelected, setModelsSelected] = useState(''); 
+
+    React.useEffect(() => {
+        axios.get('/chat/models').then(res=>{
+            const availableModels = res.data.filter(m => !m.includes('nomic-embed-text'));
+            setModelsDownloaded(availableModels);
+            if(availableModels.length > 0) {
+                setModelsSelected(availableModels[0]);
+            }
+            }).catch(err=>{
+                console.error("ERROR: Don't have any models available", err);
+            });
+        }
+    , []);
 
     const sendMessage = async (e) => {
         e.preventDefault();
         if (!inputAsk.trim() || isLoading) return;
 
-        // 1. Adiciona a mensagem do utilizador ao ecrã instantaneamente
+        // Adiciona a mensagem do utilizador ao ecrã instantaneamente
         const userMsg = { role: 'user', content: inputAsk };
         setMessages((prev) => [...prev, userMsg]);
         setInputAsk('');
         setIsLoading(true);
 
+        
         try {
-            // 2. Chama o seu ChatController
+            // Chama o seu ChatController
             const response = await axios.post('/chat/send', {
                 chat_id: currentChatId,
                 ask: userMsg.content,
-                modo: modo
+                modo: modo,
+                model: modelsSelected
             });
 
-            // 3. Adiciona a resposta da IA ao ecrã
+            // Adiciona a resposta da IA ao ecrã
             const aiMsg = { role: 'assistant', content: response.data.response };
             setMessages((prev) => [...prev, aiMsg]);
 
@@ -50,13 +68,13 @@ export default function Dashboard({ auth }) {
             <div className="py-8 bg-gray-50 dark:bg-gray-900 min-h-[calc(100vh-65px)] flex flex-col font-sans">
                 <div className="max-w-4xl w-full mx-auto sm:px-6 lg:px-8 flex-1 flex flex-col">
                     
-                    {/* Palco Principal - Área de Mensagens */}
+                    {/* Mensagens */}
                     <div className="flex-1 bg-white dark:bg-gray-800 shadow-sm sm:rounded-t-3xl border border-b-0 border-gray-100 dark:border-gray-700 overflow-hidden flex flex-col relative">
                         
                         <div className="flex-1 p-6 overflow-y-auto space-y-6">
                             {messages.length === 0 ? (
                                 <div className="h-full flex items-center justify-center text-gray-400 dark:text-gray-500 font-light">
-                                    Como posso ajudar hoje?
+                                    Olá! {auth.user.name}! Bem-vindo à GEMA IA.
                                 </div>
                             ) : (
                                 messages.map((msg, index) => (
@@ -87,7 +105,25 @@ export default function Dashboard({ auth }) {
                     {/* A Omnibar (Input e Controlos) */}
                     <div className="bg-white dark:bg-gray-800 shadow-sm sm:rounded-b-3xl border border-gray-100 dark:border-gray-700 p-4">
                         <form onSubmit={sendMessage} className="relative">
-                            
+                            {modelsDownloaded.length > 0 && (
+                                <div className="flex gap-2 mb-2 px-2 overflow-x-auto pb-1">
+                                    <span className="text-xs text-gray-400 my-auto mr-1">Modelo:</span>
+                                    {modelsDownloaded.map((m) => (
+                                        <button
+                                            key={m}
+                                            type="button"
+                                            onClick={() => setModelsSelected(m)}
+                                            className={`px-3 py-1 text-xs font-semibold rounded-md transition-all duration-200 ${
+                                                modelsSelected === m 
+                                                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-400 dark:border-indigo-800' 
+                                                : 'bg-transparent text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800 border border-transparent'
+                                            }`}
+                                        >
+                                            {m.split(':')[0]} 
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                             {/* Seletores de Modo (Pills) */}
                             <div className="flex gap-2 mb-3 px-2">
                                 {['normal', 'internet', 'documento'].map((m) => (

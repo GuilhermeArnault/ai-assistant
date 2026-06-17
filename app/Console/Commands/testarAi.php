@@ -12,7 +12,7 @@ class testarAi extends Command
      *
      * @var string
      */
-    protected $signature = 'ai:testar {ask} {--model=llama3.1} {--net}';
+    protected $signature = 'ai:testar {ask} {--model=nemotron3:33b} {--net}';
 
     /**
      * The console command description.
@@ -46,9 +46,9 @@ class testarAi extends Command
 
         try{
             if($useWeb){
-                $response = $ollamaService->generateResponseWeb($ask);
+                $response = $ollamaService->generateResponseWeb($ask, $model);
             } else {
-                $response = $ollamaService->generateResponse($ask);
+                $response = $ollamaService->generateResponse($ask, $model);
             }
             $timeEnd = microtime(true) - $timeBegin;
 

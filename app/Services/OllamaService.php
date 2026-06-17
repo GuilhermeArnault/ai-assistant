@@ -19,9 +19,16 @@
         {
             $this->baseUrl = 'http://127.0.0.1:11434/api';
         }
-
-        public function generateResponse(string $prompt, string $model = 'llama3.1'): string
+        
+        public function getModels()
         {
+            $response = Http::timeout(120)->get("{$this->baseUrl}/tags");
+            return $response->json()['models'] ?? [];
+        }
+
+        public function generateResponse(string $prompt, ?string $model = null): string
+        {
+            $model = $model ?? env('OLLAMA_DEFAULT_MODEL', 'llama3.1');
             $response = Http::timeout(120)->post("{$this->baseUrl}/generate", [
                 'model' => $model,
                 'prompt' => $prompt,
@@ -29,40 +36,54 @@
             ]);
 
             if ($response->successful()) {
-                return $response->json('response');
+                $body = $response->json();
+
+                if (is_array($body)) {
+                    $text = $body['response'] ?? $body['message']['content'] ?? '';
+
+                    if (is_string($text)) {
+                        return $text;
+                    }
+
+                    if (is_array($text) || is_object($text)) {
+                        return json_encode($text, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '';
+                    }
+                }
+
+                return is_string($body) ? $body : '';
             }
 
             throw new \Exception("Ollama API error: " . $response->body());
         }
 
-        public function generateVector(string $text)
+        public function generateVector(string $text, string $model = 'nomic-embed-text')
         {
             $response = Http::timeout(120)->post("{$this->baseUrl}/embeddings", [
-                'model' => 'nomic-embed-text',
+                'model' => $model,
                 'prompt' => $text,
             ]);
 
 
             if($response->successful()){
-                return $response->json('embeddings');
+                return $response->json('embedding');
             }
             throw new \Exception("Failed to generate vector: " . $response->body());
         }
 
-        public function generateResponseWeb(string $prompt, string $model = 'llama3.1', callable $onChunk = null): string
+        public function generateResponseWeb(string $prompt, ?string $model = null, callable $onChunk = null): string
         {
-            $messages = [
+            $messages = 
             [
+                [
                 'role' => 'system',
                 'content' => "You are a helpful and intelligent assistant. You have access to real-time web search. When asked about recent events, facts, or specific companies, formulate your search query directly."
-            ],
-            [
+                ],
+                [
                 'role' => 'user',
                 'content' => $prompt
-            ]
-        ];
-
-
+                ]
+            ];
+            $model = $model ?? env('OLLAMA_DEFAULT_MODEL', 'llama3.1');
             $response = Http::timeout(120)->post("{$this->baseUrl}/chat", [
                 'model' => $model,
                 'messages' => $messages,
@@ -96,7 +117,7 @@
             $aiText = $aiMessage['content'] ?? '';
 
             if(str_contains($aiText, '"name": "searchWeb"')){
-                preg_match('/\{.*"name":\s*"searchWeb".*\}/s', $textoDaIA, $matches);
+                preg_match('/\{.*"name":\s*"searchWeb".*\}/s', $aiText, $matches);
 
                 if(!empty($matches)){
                     $jsonLeak = json_decode($matches[0], true); 
@@ -109,7 +130,7 @@
                         
                         \Log::info("3. Resultados da Web obtidos via Fallback. A injetar...");
                         
-                        $messages = $aiMessage;
+                        $messages[] = $aiMessage;
                         $messages[] = [
                             'role' => 'tool',
                             'content' => $webResult,
@@ -121,12 +142,15 @@
 
             }
 
-
-
             if(isset($aiMessage['tool_calls']) && count($aiMessage['tool_calls']) > 0){
                 $toolCall = $aiMessage['tool_calls'][0]['function'];
 
-                $query = $toolCall['arguments']['query'] ?? $prompt;
+                $arguments = $toolCall['arguments'] ?? [];
+                if (is_string($arguments)) {
+                    $arguments = json_decode($arguments, true) ?: [];
+                }
+
+                $query = $arguments['query'] ?? $prompt;
                     
                 \Log::info("2. A IA pediu para pesquisar na web por: " . $query);
                 $webResult = $this->searchWeb($query);
@@ -172,21 +196,28 @@
             $stream = $response->toPsrResponse()->getBody();
             $textComplete = "";
 
+            $buffer = "";
+            
             while(!$stream->eof()){
-                $chunck = $stream->read(1024);
-                $lines = explode("\n", $chunck);
-                foreach($lines as $line){
-                    if(!empty($line)){
+                $chunk = $stream->read(1024);
+                $buffer .= $chunk;
+
+                while($pos = strpos($buffer, "\n")){
+                    $line = substr($buffer, 0, $pos);
+                    $buffer = substr($buffer, $pos + 1);
+
+                    if(!empty(trim($line))){
                         $data = json_decode($line, true);    
 
                         if(isset($data['message']['content'])){
                             $content = $data['message']['content'];
                             $textComplete .= $content;
                             if(is_callable($onChunk))
-                                $onChunk('content');
+                                $onChunk($content);
                         }
                     }
                 }
+                return $textComplete;
             }
             return $textComplete;
         }
