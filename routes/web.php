@@ -8,6 +8,7 @@ use App\Http\Controllers\ChatController;
 use App\Services\OllamaService;
 use App\Models\DocumentChunk;
 
+
 Route::get('/', function () {
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),

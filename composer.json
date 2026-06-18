@@ -7,11 +7,13 @@
     "license": "MIT",
     "require": {
         "php": "^8.4.22",
+        "cloudstudio/ollama-laravel": "^1.3",
         "inertiajs/inertia-laravel": "^2.0",
-        "laravel/ai": "^0.8.1",
         "laravel/framework": "^13.0",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
+        "phpoffice/phpword": "^1.4",
+        "smalot/pdfparser": "^2.12",
         "theodo-group/llphant": "^0.7.8",
         "tightenco/ziggy": "^2.0"
     },

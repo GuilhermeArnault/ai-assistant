@@ -224,10 +224,8 @@
         
 
         /**
-        * Pesquisa na internet em tempo real para obter informações atualizadas, notícias ou factos.
-        * Usa SEMPRE esta ferramenta quando o utilizador perguntar sobre eventos recentes, dados que não tens a certeza, ou pedir para procurar na web.
-        *
-        * @param string $query O termo exato ou pergunta a ser pesquisada no motor de busca.
+        * Pesquisa na internet 
+        * @param string $query
         */
         public function searchWeb(string $query): string
         {

@@ -11,7 +11,12 @@ class DocumentChunk extends Model
 
     protected $fillable = [
         'company_id',
+        'user_id',
+        'document_id',
+        'chunk_index',
         'content',
+        'token_count',
+        'meta_data',
         'embeddings',
     ];
 
