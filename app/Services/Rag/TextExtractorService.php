@@ -5,7 +5,7 @@
     use PhpOffice\PhpWord\IOFactory as WordIOFactory;
     use Illuminate\Support\Facades\Log;
 
-    class TextExtractor
+    class TextExtractorService
     {
         public function extract(string $filePath, string $mimeType) : string
         {
