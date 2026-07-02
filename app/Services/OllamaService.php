@@ -7,7 +7,7 @@
     use LLPhant\Chat\FunctionInfo\FunctionBuilder;
     use LLPhant\Chat\OllamaChat;
     use LLPhant\OllamaConfig;
-    use LLPhant\Chat\Message;
+    use LLPhant\Chat\Message;         
     use LLPhant\Chat\Enums\ChatRole;
 
 
